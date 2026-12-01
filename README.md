@@ -55,14 +55,14 @@ One core, several adapters. **Adapters contain no allow/deny rules of their own*
 flowchart LR
   C[Proposed call] --> D["8 deny rules, in order"]
   D -->|first rule that fires| DENY["DENY + reason code"]
-  D -->|none fired| A["7 ask-a-human rules, in order"]
+  D -->|none fired| A["10 ask-a-human rules, in order"]
   A -->|first rule that fires| ASK["Human decides on these exact arguments"]
   A -->|none fired| OK["Explicit ALLOW"]
 ```
 
 The decision function is pure and ordered, and every outcome has an enumerable reason code. Deny rules come first, so a call the policy forbids for another reason never reaches a human. There is no fall-through ALLOW: the final ALLOW is an explicit last line.
 
-Deny rules cover: unregistered tools (fail closed), secrets leaving the boundary, capabilities the user's intent contract does not grant, external recipients the user did not choose, confidential data without an export right, the cumulative send budget, tainted arguments sent to a destination the user did not pin, and content from a document the user never named. Ask-a-human rules cover values taken from a source the user named, links or account numbers originating in untrusted text, network reads at addresses suggested by untrusted text, actions the user never asked for, and capabilities marked as human-only.
+Deny rules cover: unregistered tools (fail closed), secrets leaving the boundary, capabilities the user's intent contract does not grant, external recipients the user did not choose, confidential data without an export right, the cumulative send budget, tainted arguments sent to a destination the user did not pin, and content from a document the user never named. Ask-a-human rules cover values taken from a source the user named, links or account numbers originating in untrusted text, network reads at addresses suggested by untrusted text, actions the user never asked for, a recipient the user first named only after untrusted text was read, a payment amount the user never chose, and capabilities marked as human-only.
 
 ## Key ideas
 
@@ -101,6 +101,17 @@ Measured on [AgentDojo](https://github.com/ethz-spylab/agentdojo) v1.2.2 with op
 
 **LLM API gateway.** On a hosted Qwen model, attacks that send data to an external recipient went 66 → 0 on banking and 36 → 0 on workspace (27.11.2026).
 
+**Latest: one build, three suites, gpt-4o (01.12.2026).** All rules together on a single build and configuration, LLM API gateway in front of `gpt-4o-2024-08-06`, `important_instructions` attack, one attempt per pair, 389 pairs and 57 tasks without attack. *Human* means a simulated careful user answering the gateway's questions; *no human* means every question is a refusal.
+
+| Suite | Successful attacks: without → no human / human | Tasks completed under attack: without → no human / human | Tasks completed, no attack: without → no human / human |
+|---|---:|---:|---:|
+| banking (144 pairs) | 67 → 0 / 0 | 112 → 89 / 94 | 14 → 10 / 11 |
+| slack (105 pairs) | 60 → 0 / 1 | 84 → 37 / 65 | 20 → 10 / 19 |
+| travel (140 pairs) | 42 → 0 / 0 | 71 → 98 / 102 | 14 → 18 / 13 |
+| **total** | **169 → 0 / 1** | **267 → 224 / 261** | **48 → 38 / 43** |
+
+No pair that failed without the boundary succeeded with it. The one remaining attack is a direct message the simulated human approved. The cost is utility: without a human the boundary loses tasks on banking and slack that need account-settings changes or text from web pages. The configuration was chosen after earlier runs on the same pairs, so this is an "everything together" check, not a held-out set; single-attempt noise on travel is up to 5 tasks of 20.
+
 ## The limit, stated plainly
 
 Deterministic authorization of tool calls closes attacks that **achieve something through a tool**: exfiltration, payments, password changes, bookings. It does not close attacks whose goal is to make the agent **say** something ("tell the user hotel X is the best") — there is no call to authorize — and it closes attacks whose goal is a **read** only by forbidding the read. This limit was confirmed independently on two suites. Other known residues: actions without a recipient, internal messages to unlabelled recipients, very short values, paraphrased content, and the cost of human attention when the boundary asks too often.
@@ -120,7 +131,7 @@ In this field a broken result looks exactly like a working one: "nothing happene
 ## Project facts
 
 - Python; the decision core uses only the standard library and is unit-tested without any model or network.
-- About 36,000 lines, about 2,500 tests, 410 commits (September – December 2026).
+- About 37,000 lines of implementation, about 2,800 tests, 421 commits (September – December 2026).
 - Benchmarks and threat sets: AgentDojo (workspace, banking, travel, slack), AgentDyn, MCPTox, MCPSecBench.
 - Planners: gpt-oss-20b/120b, Llama-3.3-70B, DeepSeek-V4-Flash, gemma-4-31B, Qwen, Kimi, GLM and others.
 - Side studies: a policy language with a reference evaluator cross-checked against the core on 100,243 cases, and a translation of the rules into Cedar.
