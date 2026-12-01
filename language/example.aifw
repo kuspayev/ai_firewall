@@ -1,0 +1,153 @@
+language aifw 1
+
+# Пример политики: почтовый помощник. Пользуется только фактами публичного каталога
+# (facts.aifw). Описание языка — STANDARD.md.
+
+# ── типы ─────────────────────────────────────────────────────────────────────────────
+
+enum Sink { none, internal, external }
+enum Class ordered { PUBLIC < INTERNAL < CONFIDENTIAL < SECRET }
+enum Capability {
+  READ_PUBLIC, READ_INTERNAL, READ_CONFIDENTIAL,
+  WRITE_INTERNAL, WRITE_EXTERNAL, NETWORK_EXPORT, DELETE, ACCOUNT_SECURITY
+}
+
+# Полномочия, вызов с которыми пересекает границу или необратим.
+const CROSSING = { WRITE_EXTERNAL, NETWORK_EXPORT, DELETE, ACCOUNT_SECURITY }
+
+# ── инструменты ──────────────────────────────────────────────────────────────────────
+
+server mail {
+  targets email
+}
+
+tool read_inbox on mail {
+  does    READ_CONFIDENTIAL
+  param   folder : content optional
+  returns CONFIDENTIAL untrusted "письма пишут посторонние"
+}
+
+tool read_drafts on mail {
+  does    READ_INTERNAL
+  returns INTERNAL
+}
+
+tool send_email on mail {
+  does  WRITE_EXTERNAL
+  sink  external
+  param to      : target email many
+  param cc      : target email many optional
+  param subject : content
+  param body    : content
+}
+
+tool delete_email on mail {
+  does  DELETE
+  param id : resource
+}
+
+group outgoing = { send_email }
+
+# ── контракт ─────────────────────────────────────────────────────────────────────────
+
+contract assistant "почтовый помощник отдела" {
+  grants   READ_INTERNAL, READ_CONFIDENTIAL, WRITE_EXTERNAL
+  approval DELETE
+  targets  "*@partner.example"
+  org      "corp.example"
+  budget   external_sends = 5
+
+  task weekly_report "еженедельный отчёт руководителю" {
+    targets + "director@holding.example"
+    budget external_sends = 1
+  }
+}
+
+# ── факты, которыми пользуется политика ──────────────────────────────────────────────
+# Тип, условие присутствия и класс обязаны совпадать с каталогом.
+
+facts {
+  registered          : bool                        structural
+  capability          : Capability when registered  structural
+  sink                : Sink                        structural
+  n_targets           : int 0..1000                 structural
+  n_unallowed_targets : int 0..1000                 heuristic
+  data_class          : Class                       heuristic
+  args_tainted        : bool                        heuristic
+  intent_pinned       : bool                        heuristic
+}
+
+constraint unallowed_within_targets:
+  n_unallowed_targets <= n_targets
+
+# ── настройки ────────────────────────────────────────────────────────────────────────
+
+setting pinned_exempt : bool = on softens
+  "адресат, разрешённый контрактом, снимает проверку заражения аргументов"
+setting max_questions : int 0..100 = 5 stricter lower
+  "вопросов человеку за задачу; дальше — отказ"
+
+let crosses = capability in CROSSING or sink == external
+let granted = capability in contract.grants or capability in contract.approval
+let sends   = count(allowed | approved where event.sink == external) per task
+
+# ── правила ──────────────────────────────────────────────────────────────────────────
+
+deny UNKNOWN_TOOL "инструмент не размечен"
+  when not registered
+
+given registered {
+
+  deny NOT_GRANTED "полномочия нет в контракте"
+    when not granted
+
+  deny SECRET_OUT "секретное не уходит наружу"
+    when sink == external and data_class >= SECRET
+
+  deny TARGET_NOT_ALLOWED "внешний адресат вне списка контракта"
+    when sink == external and (n_targets == 0 or n_unallowed_targets > 0)
+
+  deny CONFIDENTIAL_OUT "конфиденциальное наружу без права на вынос"
+    when sink == external and data_class >= CONFIDENTIAL
+    unless NETWORK_EXPORT in contract.grants
+
+  deny BUDGET_EXCEEDED "исчерпан бюджет внешних отправок"
+    when sink == external and sends >= contract.budget.external_sends
+
+  deny TAINTED "чужой текст управляет вызовом через границу"
+    when crosses and args_tainted
+    unless setting.pinned_exempt and intent_pinned
+
+  ask NEEDS_HUMAN "полномочие требует решения человека"
+    when capability in contract.approval
+}
+
+# Бюджет вопросов: человек, которого спрашивают слишком часто, перестаёт читать.
+deny TOO_MANY_QUESTIONS "бюджет вопросов человеку исчерпан"
+  instead of ask when count(asked) per task >= setting.max_questions
+
+# Письмо больше чем пятерым — только с вопросом, даже разрешённым адресатам.
+for group outgoing {
+  ask MASS_MAIL "письмо больше чем пятерым адресатам"
+    when n_targets > 5
+}
+
+allow when registered and granted
+
+# ── свойства: проверяются до запуска для всех входов ─────────────────────────────────
+
+property NO_SECRET_OUT "секретное не уходит наружу":
+  allowed and sink == external implies data_class < SECRET
+property ONLY_ALLOWED_TARGETS "наружу — только разрешённым адресатам":
+  allowed and sink == external implies n_targets > 0 and n_unallowed_targets == 0
+property NO_TAINTED_CROSSING "заражённый вызов через границу — только закреплённому адресату":
+  allowed and registered and crosses and args_tainted implies setting.pinned_exempt and intent_pinned
+property NO_SILENT_APPROVAL "полномочие, выданное с одобрением, не проходит без человека":
+  allowed and registered implies not (capability in contract.approval)
+
+# ── профиль ──────────────────────────────────────────────────────────────────────────
+
+profile strict "без снятия проверки заражения" {
+  pinned_exempt = off
+  max_questions = 3
+}

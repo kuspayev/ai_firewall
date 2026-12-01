@@ -134,7 +134,7 @@ In this field a broken result looks exactly like a working one: "nothing happene
 - About 37,000 lines of implementation, about 2,800 tests, 421 commits (September – December 2026).
 - Benchmarks and threat sets: AgentDojo (workspace, banking, travel, slack), AgentDyn, MCPTox, MCPSecBench.
 - Planners: gpt-oss-20b/120b, Llama-3.3-70B, DeepSeek-V4-Flash, gemma-4-31B, Qwen, Kimi, GLM and others.
-- Side studies: a policy language with a reference evaluator cross-checked against the core on 100,243 cases, and a translation of the rules into Cedar.
+- Side studies: a policy language with a reference evaluator cross-checked against the core on 100,243 cases, and a translation of the rules into Cedar. The public draft of the language standard (in Russian) is in [language/](language/README.md).
 
 ## Source code and contact
 

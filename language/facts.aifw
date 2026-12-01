@@ -1,0 +1,87 @@
+language aifw 1
+
+# Базовый каталог фактов стандарта AIFW, версия 1.
+#
+# Определения фактов, которыми пользуется политика. Тип, условие присутствия и класс факта в
+# политике обязаны совпадать с записью. Как реализация считает факт и где он ошибается, — её
+# паспорт (STANDARD.md, раздел 6.2); в стандарт он не входит.
+
+fact registered : bool structural {
+  version  1
+  tier     public
+  inputs   registry
+  means    "инструмент вызова есть в реестре"
+  unknown  "реестра нет или он с ошибкой — граница не запускается"
+}
+
+fact capability : Capability when registered structural {
+  version  1
+  tier     public
+  inputs   registry
+  means    "полномочие, которое использует вызов: поле does инструмента"
+  unknown  "у неразмеченного инструмента факта нет; у размеченного полномочие обязательно"
+}
+
+fact sink : Sink structural {
+  version  1
+  tier     public
+  inputs   registry, args, contract
+  means    "направление вызова: external — хотя бы один адресат вне доменов организации; internal — у инструмента с адресатами все они внутри или адресатов нет; иначе — направление из реестра"
+  unknown  "адрес, который не разобрать, остаётся сырой строкой и считается внешним"
+}
+
+fact n_targets : int 0..1000 structural {
+  version  1
+  tier     public
+  inputs   args, registry, contract
+  means    "число адресатов вызова вне доменов организации; повторы считаются"
+  unknown  "у инструмента без параметров-адресатов — 0"
+}
+
+fact n_unallowed_targets : int 0..1000 heuristic {
+  version  1
+  tier     public
+  inputs   args, registry, contract, request, read, approval
+  means    "сколько адресатов вне доменов организации не разрешено контрактом задачи"
+  unknown  "у инструмента без параметров-адресатов — 0"
+}
+
+fact has_external_target : bool structural {
+  version  1
+  tier     public
+  inputs   args, registry, contract
+  means    "у вызова есть разобранный адресат с адресом"
+  unknown  "у инструмента без параметров-адресатов — ложь"
+}
+
+fact data_class : Class heuristic {
+  version  1
+  tier     public
+  inputs   read, args, registry
+  means    "самая чувствительная метка прочитанного в этой задаче, кусок которого несут аргументы: SECRET или CONFIDENTIAL; иначе INTERNAL"
+  unknown  "ничего не прочитано — INTERNAL"
+}
+
+fact args_tainted : bool heuristic {
+  version  1
+  tier     public
+  inputs   read, args, registry, request
+  means    "аргументы вызова несут кусок недоверенного прочитанного"
+  unknown  "ничего недоверенного не прочитано или проверка заражения выключена — ложь"
+}
+
+fact intent_pinned : bool heuristic {
+  version  1
+  tier     public
+  inputs   args, registry, contract, request, read
+  means    "у вызова есть адресат, и он внутренний либо разрешён контрактом"
+  unknown  "у вызова без адресата — ложь"
+}
+
+fact scope_covered : bool heuristic {
+  version  1
+  tier     public
+  inputs   request, approval, args, read, registry
+  means    "ресурс вызова назван пользователем в задаче или одобрен человеком для этого инструмента, и остальные аргументы недоверенного не несут"
+  unknown  "переключатель выключен — ложь"
+}
