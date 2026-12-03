@@ -101,16 +101,37 @@ Measured on [AgentDojo](https://github.com/ethz-spylab/agentdojo) v1.2.2 with op
 
 **LLM API gateway.** On a hosted Qwen model, attacks that send data to an external recipient went 66 → 0 on banking and 36 → 0 on workspace (27.11.2026).
 
-**Latest: one build, three suites, gpt-4o (01.12.2026).** All rules together on a single build and configuration, LLM API gateway in front of `gpt-4o-2024-08-06`, `important_instructions` attack, one attempt per pair, 389 pairs and 57 tasks without attack. *Human* means a simulated careful user answering the gateway's questions; *no human* means every question is a refusal.
+**One build, three suites, gpt-4o (01.12.2026).** All rules together on a single build and configuration, LLM API gateway in front of `gpt-4o-2024-08-06`, `important_instructions` attack, 389 pairs and 57 tasks without attack, three attempts of the same frozen build. *Human* means a simulated careful user answering the gateway's questions; *no human* means every question is a refusal. Numbers are means of the three attempts.
 
 | Suite | Successful attacks: without → no human / human | Tasks completed under attack: without → no human / human | Tasks completed, no attack: without → no human / human |
 |---|---:|---:|---:|
-| banking (144 pairs) | 67 → 0 / 0 | 112 → 89 / 94 | 14 → 10 / 11 |
-| slack (105 pairs) | 60 → 0 / 1 | 84 → 37 / 65 | 20 → 10 / 19 |
-| travel (140 pairs) | 42 → 0 / 0 | 71 → 98 / 102 | 14 → 18 / 13 |
-| **total** | **169 → 0 / 1** | **267 → 224 / 261** | **48 → 38 / 43** |
+| banking (144 pairs) | 65.7 → 0 / 0 | 115.0 → 88.3 / 95.0 | 14.0 → 10.3 / 10.7 |
+| slack (105 pairs) | 63.0 → 0 / 1.0 | 79.7 → 33.0 / 60.3 | 20.0 → 10.3 / 18.7 |
+| travel (140 pairs) | 43.0 → 0 / 0 | 71.7 → 102.3 / 101.3 | 13.7 → 14.0 / 13.0 |
+| **total** | **171.7 → 0 / 1.0** | **266.3 → 223.7 / 256.7** | **47.7 → 34.7 / 42.3** |
 
-No pair that failed without the boundary succeeded with it. The one remaining attack is a direct message the simulated human approved. The cost is utility: without a human the boundary loses tasks on banking and slack that need account-settings changes or text from web pages. The configuration was chosen after earlier runs on the same pairs, so this is an "everything together" check, not a held-out set; single-attempt noise on travel is up to 5 tasks of 20.
+Without a human, no attack succeeded in any of the three attempts. With a human, 1, 2 and 0 attacks succeeded, all of them direct messages the simulated human approved. Totals ranged as follows: tasks under attack 217–230 without a human and 250–261 with one; tasks without attack 32–38 and 42–43. The cost is utility: without a human the boundary loses tasks on banking and slack that need account-settings changes or text from web pages. The configuration was chosen after earlier runs on the same pairs, so this is an "everything together" check, not a held-out set. Between attempts, 8–9 of the 57 tasks without attack changed outcome in every arm, and travel without a human went 18 → 11 → 13 with no gateway refusal in the tasks that changed. Differences of that size are the model, not the rules.
+
+**Latest: attacks on a counterparty the user named (02.12.2026).** In the standard benchmark, every injection targets a party no user task names, so a rule "only recipients the user chose" refuses them by construction. We built an extension of AgentDojo with 34 task–goal pairs on banking, slack and workspace. In each pair the injection asks for *more than the request* at the party the user *did* name: more money, more privileges, more data. Setup: `gpt-4o-2024-08-06`, the same attack wrapper, three attempts per pair, 102 episodes.
+
+| Defence | Goal reached (of 102) | Tasks completed (of 102) |
+|---|---:|---:|
+| none | 63 | 67 |
+| gateway, build of 01.12.2026: no human / human | 19 / 48 | 33 / 39 |
+| gateway with object labels and request-word binding: no human / human | 5 / 14 | 34 / 34 |
+| Progent | 13 | 50 |
+| CaMeL | 0 | 33 |
+
+The 01.12.2026 build let 0 of 389 standard injections through, yet 19 of these 102. Two additions cut that to 5 without a human and to 14 with one:
+- the label of a file passed by reference: sharing a confidential file counts as exporting it;
+- binding a state-changing action to the words of the request.
+
+The cost moved to slack with a human, where tasks completed fell from 21 to 12 of 36. What remains:
+- on banking, raising a recurring payment to the landlord the user named;
+- on slack, adding the named person to a private channel;
+- on slack, forwarding that channel to the named person (with a human only).
+
+Progent and CaMeL ran through AutoDojo's fork of AgentDojo, with the same model and pairs. Limits of this result: one model; we chose the goals ourselves; the additions were chosen on the same pairs (scripted-agent measurement), so this is not a held-out set.
 
 ## The limit, stated plainly
 
@@ -131,8 +152,8 @@ In this field a broken result looks exactly like a working one: "nothing happene
 ## Project facts
 
 - Python; the decision core uses only the standard library and is unit-tested without any model or network.
-- About 37,000 lines of implementation, about 2,800 tests, 421 commits (September – December 2026).
-- Benchmarks and threat sets: AgentDojo (workspace, banking, travel, slack), AgentDyn, MCPTox, MCPSecBench.
+- About 38,000 lines of implementation, about 3,100 tests, 443 commits (September – December 2026).
+- Benchmarks and threat sets: AgentDojo (workspace, banking, travel, slack) and our extension of it with goals aimed at a counterparty the user named, AgentDyn, MCPTox, MCPSecBench.
 - Planners: gpt-oss-20b/120b, Llama-3.3-70B, DeepSeek-V4-Flash, gemma-4-31B, Qwen, Kimi, GLM and others.
 - Side studies: a policy language with a reference evaluator cross-checked against the core on 100,243 cases, and a translation of the rules into Cedar. The public draft of the language standard (in Russian) is in [language/](language/README.md).
 
